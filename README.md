@@ -35,7 +35,7 @@ AIが直接読めない外部サービスのデータを、このサーバーを
 4. 管理画面を開き(Basic認証)、選んだツールの設定ページで外部サービスのキーなどを入れる。後回し(スキップ)もでき、その間は画面上部に赤いバーが出て、AIから呼ぶと `not_configured` が返る。
 5. 「設定」タブの「AI連携用ファイル」から、`SKILL.md` / `MANUAL.md` / `openapi.json` をダウンロードして、AIに渡す。
 
-設置後は、管理画面の「設定」で、ツールの追加・外し、キーの変更、トークンの発行・取り消し、Basic認証の変更ができる。`install.php` の再実行が要るのは、station 本体の更新のときだけ(設定とレポートは引き継ぐ)。
+設置後は、管理画面の「設定」で、ツールの追加・外し、キーの変更、トークンの発行・取り消し、Basic認証の変更ができる。インストーラーの再実行が要るのは、station 本体の更新のときだけ(設定とレポートは引き継ぐ)。
 
 ## API
 
@@ -55,7 +55,7 @@ AIが直接読めない外部サービスのデータを、このサーバーを
 
 ```
 station/
-  build.php             src/ と installer.tpl.php から dist/install.php を作る
+  build.php             src/ と installer.tpl.php から dist/install-*.php を作る
   installer.tpl.php     インストーラーの雛形
   src/
     index.php           管理画面(ツールのタブ / 設定 / ヘルプ)
