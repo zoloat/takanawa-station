@@ -28,10 +28,16 @@ ksort($tools);
 $ht = preg_replace('/^<\?php\s*/', '', file_get_contents($src . '/core/htpasswd.php'));
 
 $tpl = file_get_contents($root . '/installer.tpl.php');
-$out = str_replace(['__PAYLOAD__', '__TOOLS__', '__HTPASSWD__'], [var_export($payload, true), var_export($tools, true), $ht], $tpl);
-
 if (!is_dir($root . '/dist')) {
     mkdir($root . '/dist', 0755, true);
 }
-file_put_contents($root . '/dist/install.php', $out);
-echo 'built dist/install.php (' . strlen($out) . " bytes, " . count($payload) . " files)\n";
+// 2つの版を作る: フォルダ名のランダム文字列「なし」と「8文字」
+$variants = ['install-plain.php' => 0, 'install-random8.php' => 8];
+foreach (glob($root . '/dist/*.php') ?: [] as $old) {
+    unlink($old);
+}
+foreach ($variants as $name => $len) {
+    $out = str_replace(['__PAYLOAD__', '__TOOLS__', '__HTPASSWD__', '__SUFFIX__'], [var_export($payload, true), var_export($tools, true), $ht, (string)$len], $tpl);
+    file_put_contents($root . '/dist/' . $name, $out);
+    echo 'built dist/' . $name . ' (' . strlen($out) . " bytes, suffix=$len)\n";
+}

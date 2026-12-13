@@ -24,6 +24,7 @@ $TOOLS = array (
     'summary' => 'YouTube のチャンネル・動画・コメントの公開データを取得し、A4 1枚のレポートにまとめます。',
   ),
 );
+$SUFFIX_LEN = 0; // 展開先フォルダ名に付けるランダム文字列の長さ(0=なし)。build.php が版ごとに差し込む
 
 error_reporting(E_ALL);
 ini_set('display_errors', '0');
@@ -182,7 +183,7 @@ foreach ($TOOLS as $id => $tm) {
         $enabledNow[] = $id;
     }
 }
-$in = ['user' => '', 'token_names' => $tokens ? '' : 'claude', 'enabled' => $enabledNow, 'suffix' => '8'];
+$in = ['user' => '', 'token_names' => $tokens ? '' : 'claude', 'enabled' => $enabledNow];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = trim((string)(isset($_POST['user']) ? $_POST['user'] : ''));
@@ -191,8 +192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $tokenNamesRaw = (string)(isset($_POST['token_names']) ? $_POST['token_names'] : '');
     $revoke = isset($_POST['revoke']) && is_array($_POST['revoke']) ? array_map('strval', $_POST['revoke']) : [];
     $enabled = isset($_POST['enabled']) && is_array($_POST['enabled']) ? array_values(array_intersect(array_map('strval', $_POST['enabled']), array_keys($TOOLS))) : [];
-    $suffix = isset($_POST['suffix']) && in_array($_POST['suffix'], ['0', '6', '8'], true) ? $_POST['suffix'] : '8';
-    $in = ['user' => $user, 'token_names' => $tokenNamesRaw, 'enabled' => $enabled, 'suffix' => $suffix];
+    $in = ['user' => $user, 'token_names' => $tokenNamesRaw, 'enabled' => $enabled];
 
     if (!isset($_POST['csrf']) || !hash_equals($csrf, (string)$_POST['csrf'])) {
         $errors[] = '画面の有効期限が切れました。ページを再読み込みしてもう一度入力してください。';
@@ -228,7 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         $failed = [];
         if ($folder === null) {
-            $folder = $suffix === '0' ? 'station' : 'station-' . rand_suffix((int)$suffix);
+            $folder = $SUFFIX_LEN > 0 ? 'station-' . rand_suffix($SUFFIX_LEN) : 'station';
         }
         $target = $dir . '/' . $folder;
         if (!is_dir($target) && !@mkdir($target, 0755, true)) {
@@ -356,12 +356,8 @@ foreach ($tokens as $name => $info) {
     $tokenList .= '<label class="plain"><input type="checkbox" name="revoke[]" value="' . h($name) . '"> 取り消す: <b>' . h($name) . '</b>(発行 ' . h(isset($info['created']) ? $info['created'] : '-') . ')</label>';
 }
 $suffixBox = '';
-if ($folder === null) {
-    $suffixBox = '<h2>フォルダ名のランダム文字列</h2>'
-        . '<div class="note">総当たりで管理画面を探されにくくするための、補助の壁です。本当の鍵はトークンとBasic認証なので、好みで選んでください。展開先は <code>station-xxxxxxxx</code> のようなフォルダになります(URLはブックマークしてください)。</div>'
-        . '<label class="plain"><input type="radio" name="suffix" value="0"' . ($in['suffix'] === '0' ? ' checked' : '') . '> なし(<code>station</code>)</label>'
-        . '<label class="plain"><input type="radio" name="suffix" value="6"' . ($in['suffix'] === '6' ? ' checked' : '') . '> 6文字(<code>station-k3f9x2</code>)</label>'
-        . '<label class="plain"><input type="radio" name="suffix" value="8"' . ($in['suffix'] === '8' ? ' checked' : '') . '> 8文字(<code>station-k3f9x2m7</code>)おすすめ</label>';
+if ($folder === null && $SUFFIX_LEN > 0) {
+    $suffixBox = '<div class="note" style="margin-top:14px">この版は、展開先のフォルダ名にランダムな文字(' . (int)$SUFFIX_LEN . '文字)を付けます(<code>station-xxxxxxxx</code>)。管理画面を探されにくくするための補助の壁です。URLはブックマークしてください。</div>';
 }
 $form = '<h1>takanawa-station 設定</h1>' . $update . $e
     . '<form method="post" autocomplete="off"><input type="hidden" name="csrf" value="' . h($csrf) . '">'
