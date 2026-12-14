@@ -120,6 +120,54 @@ POST が 301 で GET に変わるのを防ぐ。**書き換え規則だけでは
   4. 認証なしの `tools/call` → 401。
   5. `x-api-token` ヘッダー付きの `tools/call`(`yt_quota`)→ 200。
 
+## 6.5. claude.ai を触る前に、手元の curl で確かめる(いちばん楽だった)
+
+> 所感: **コネクタの設定を、いちいち触って試すのは、とても大変だった。** コネクタは編集できず、削除して作り直しになる。認証情報は、再表示できない。試している間は、チャット画面も、見えなくなる。
+> サーバーに、手元から curl で、claude.ai と同じ順番のリクエストを送って、応答を一覧で見るほうが、はるかに早い。claude.ai の登録は、**curl が全部通ってから、1回だけ**にする。
+
+claude.ai が実際に送ってきた順番(通信ログより): `server/discover`(未知のメソッド)→ `initialize` → `notifications/initialized` → `tools/list` → ツールを呼ぶとき `tools/call`。これを、そのまま真似する。
+
+トークンは、画面にも履歴にも出さない(変数に入れて、渡すだけ)。認証の失敗は、10回で15分ブロックになるので、間違ったトークンでの試行は、少なめにする。
+
+**bash(Linux / Mac / WSL)**
+
+```bash
+URL='https://<自分のホスト>/<パス>/station/mcp'   # 自分のURLに替える
+read -rs TK; echo                                    # トークンを入力(表示されない)
+call(){ printf '%-34s' "$1"; shift; curl -s -o /tmp/r.txt -w '%{http_code}  ' -X POST -H 'Content-Type: application/json' "$@" "$URL"; head -c 90 /tmp/r.txt; echo; }
+
+call 'discover(認証なし→-32601のはず)' -d '{"jsonrpc":"2.0","id":1,"method":"server/discover"}'
+call 'initialize(認証なし→200)'        -d '{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}'
+call 'tools/list(認証なし→200)'        -d '{"jsonrpc":"2.0","id":3,"method":"tools/list"}'
+CALL='{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"yt_quota","arguments":{}}}'
+call 'tools/call トークンなし(→401)'   -d "$CALL"
+call 'tools/call x-api-token(→200)'    -H "x-api-token: $TK" -d "$CALL"
+call 'tools/call Authorization Bearer' -H "Authorization: Bearer $TK" -d "$CALL"
+curl -s -o /dev/null -w 'GET(→405): %{http_code}\n' "$URL"
+curl -s -o /dev/null -w 'スラッシュなしPOST(→200・301ならNG): %{http_code}\n' -X POST -d '{}' "${URL%/}"
+```
+
+**PowerShell(Windows)**: 同じ内容を、次の形で送る。`-MaximumRedirection 0` を付けると、301 のときに「オブジェクトの現在の状態に問題があるため、操作は有効ではありません」というエラーになる(= **リダイレクトされている**、という意味)。
+
+```powershell
+function T($label, $u, $h, $b) {
+  try { $r = Invoke-WebRequest -Uri $u -Method Post -ContentType 'application/json' -Headers $h -Body $b -MaximumRedirection 0 -UseBasicParsing -ErrorAction Stop; "$label : $($r.StatusCode)" }
+  catch { if ($_.Exception.Response) { "$label : $([int]$_.Exception.Response.StatusCode)" } else { "$label : エラー $($_.Exception.Message)" } }
+}
+```
+
+**見方(実測で、この表のとおりだった)**
+
+| 結果 | 意味 |
+|---|---|
+| `x-api-token` は 200 なのに、`Authorization: Bearer` は 401 | サーバーが `Authorization` を捨てている。claude.ai では、カスタムヘッダーを選ぶ |
+| どちらも 401 | トークンの値が違う(古い・取り消し済み・貼り間違い) |
+| スラッシュなしが 301(PowerShell ではエラー) | `DirectorySlash` と書き換えの設定が効いていない(4章) |
+| 認証なしの `initialize` が 401 | 認証なしで通す設計が入っていない |
+| 全部 200 / 想定どおりなのに、claude.ai が失敗する | サーバーの外(claude.ai 側・ヘッダー名の承認・プラン)を疑う。管理画面の通信ログを見る |
+
+通信ログは、curl でも記録される。**自分の curl の行が、ログに出ていれば、そのサーバーまでは届いている**ことの確認にもなる(その後に claude.ai の行が出なければ、claude.ai が送っていない)。
+
 ## 7. 試していない、別の道
 
 通った道は1本だけで、他にも道はあるはず。ただし、どれも**試していない**ので、期待の書き方をしておく。
