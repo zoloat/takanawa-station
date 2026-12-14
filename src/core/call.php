@@ -23,6 +23,12 @@ function st_comm_begin(string $endpoint): void
         'query_token' => isset($_GET['token']),
         'req' => '',
         'auth' => '-',
+        // 要求の形(クエリは記録しない: ?token= を残さないため)
+        'uri' => substr(preg_replace('/[^\x20-\x7E]/', '?', (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH)), 0, 120),
+        'proto' => substr((string)($_SERVER['SERVER_PROTOCOL'] ?? ''), 0, 12),
+        'accept' => substr(preg_replace('/[^\x20-\x7E]/', '?', (string)($_SERVER['HTTP_ACCEPT'] ?? '')), 0, 80),
+        'ctype' => substr(preg_replace('/[^\x20-\x7E]/', '?', (string)($_SERVER['CONTENT_TYPE'] ?? '')), 0, 60),
+        'clen' => substr((string)($_SERVER['CONTENT_LENGTH'] ?? ''), 0, 10),
     ];
 }
 

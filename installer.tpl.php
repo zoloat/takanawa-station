@@ -246,7 +246,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             . 'AuthUserFile ' . $target . "/.htpasswd\n"
             . "Require valid-user\n"
             . "Options -Indexes\n"
-            . "<FilesMatch \"^(config|tokens)\\.php$|^\\.ht\">\n" . st_deny_block() . "</FilesMatch>\n";
+            . "<FilesMatch \"^(config|tokens)\\.php$|^\\.ht\">\n" . st_deny_block() . "</FilesMatch>\n"
+            . "# /mcp(末尾スラッシュなし)を、リダイレクトせずに受ける(リダイレクトされると POST が GET に変わって失敗する)\n"
+            . "<IfModule mod_rewrite.c>\n  RewriteEngine On\n  RewriteRule ^mcp\$ mcp/index.php [L]\n</IfModule>\n";
         if (@file_put_contents($target . '/.htaccess', $htaccess, LOCK_EX) === false) {
             $failed[] = '.htaccess';
         }
