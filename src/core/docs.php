@@ -65,6 +65,7 @@ function st_doc_manual(string $base): string
         . "## MCP(Claude のチャットの「カスタムコネクタ」用)\n\n"
         . '- MCP エンドポイント: `' . $base . "/mcp/`(POST のみ。Streamable HTTP・ステートレス)\n"
         . "- 認証は上と同じトークン。コネクタの「リクエストヘッダー」に `X-Api-Token: <token>` を設定する(トークンはチャットに貼らない)。\n"
+        . "- 接続の確認に使う `initialize` / `notifications/initialized` / `ping` / `tools/list` は、トークンなしで通る(データは返さない。失敗回数にも数えない)。`tools/call` など、それ以外は認証が必要。\n"
         . "- ツール名は `<ツール名>_<操作>`(例: `yt_channel` `yt_videos` `yt_video` `yt_comments` `yt_quota`)。引数と上限は、この API と同じ。\n"
         . "- 失敗は、結果の `isError` が true になり、本文に `{ok:false, error:{code,message}}` が入る。コードの意味は下の「エラーコード」と同じ。\n\n"
         . "## 共通の操作\n\n"

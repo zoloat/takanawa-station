@@ -3,6 +3,8 @@
 // Streamable HTTP・ステートレス: POST の JSON-RPC 2.0 に JSON で1回答える(SSE・常駐なし)。GET は 405。
 // 認証・上限・入力検査は API と同じ部品(core/call.php)を使う。
 // 認証: X-Api-Token ヘッダー(推奨)または Authorization: Bearer <token>。コネクタの「リクエストヘッダー」に設定する。
+// 接続の確認に使う initialize / notifications/initialized / ping / tools/list は、トークンなしで通す(ツール名と引数の形が分かるだけで、データは返さない)。
+// それ以外(tools/call など)は認証必須。認証なしで通した呼び出しは、失敗回数に数えない。
 
 require dirname(__DIR__) . '/core/core.php';
 require dirname(__DIR__) . '/core/call.php';
@@ -16,6 +18,18 @@ header('X-Robots-Tag: noindex, nofollow');
 
 const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MCP_MAX_BODY = 1048576; // 1MB
+const MCP_PUBLIC_METHODS = ['initialize', 'notifications/initialized', 'ping', 'tools/list'];
+
+/** メッセージ(またはバッチ)の全部が、認証なしで通してよいメソッドか */
+function mcp_all_public(array $msgs): bool
+{
+    foreach ($msgs as $m) {
+        if (!is_array($m) || !isset($m['method']) || !is_string($m['method']) || !in_array($m['method'], MCP_PUBLIC_METHODS, true)) {
+            return false;
+        }
+    }
+    return true;
+}
 
 function mcp_send($body, int $http = 200): void
 {
@@ -208,11 +222,6 @@ try {
         mcp_send(mcp_rpc_error(null, -32000, 'POST で呼び出してください(このサーバーはストリームを持ちません)。'), 405);
     }
     date_default_timezone_set((string)st_config()['timezone']);
-    try {
-        st_authenticate();
-    } catch (StException $e) {
-        mcp_send(mcp_rpc_error(null, -32001, $e->getMessage(), ['code' => $e->errCode]), $e->http);
-    }
 
     $raw = (string)file_get_contents('php://input', false, null, 0, MCP_MAX_BODY + 1);
     if (strlen($raw) > MCP_MAX_BODY) {
@@ -224,6 +233,14 @@ try {
     }
 
     $isBatch = array_keys($json) === range(0, count($json) - 1);
+    // 認証が要るのは、公開メソッド以外が1つでも含まれるとき。公開メソッドだけなら、認証を行わず、失敗にも数えない
+    if (!mcp_all_public($isBatch ? $json : [$json])) {
+        try {
+            st_authenticate();
+        } catch (StException $e) {
+            mcp_send(mcp_rpc_error(null, -32001, $e->getMessage(), ['code' => $e->errCode]), $e->http);
+        }
+    }
     $replies = [];
     foreach ($isBatch ? $json : [$json] as $m) {
         $r = mcp_handle($m);

@@ -32,6 +32,7 @@
 - ツール名は `<ツール名>_<操作>`(`yt_channel` `yt_videos` `yt_video` `yt_comments` `yt_quota`)。inputSchema は紹介ファイルの params から自動生成。失敗は `isError:true` の結果。
 - 共通化: 認証・失敗ブロック・呼び出し・入力検査を `src/core/call.php` に切り出し、API と MCP で共有。**既存 API の出力は変えない**(旧版と新版に同じ19リクエストを送り、差分0を確認。途中で見つけた2件の差は、新版を旧版に合わせて解消)。
 - 認証: `X-Api-Token`(推奨)と `Authorization: Bearer` の両方。ロリポップでは Authorization が届かないため、コネクタの「リクエストヘッダー」には X-Api-Token を使う想定。
+- 追記(2026-12-14): コネクタ追加画面で「MCPサーバーが見つかりません」になった。トークンなしの initialize に 401 を返していたのが原因と推測し、`initialize` / `notifications/initialized` / `ping` / `tools/list` は認証なしで通すように変更(`tools/call`・不明メソッド・それらを含むバッチは認証必須。認証なしの呼び出しは失敗回数に数えない)。本番で GET は 405・認証なし POST は 401 だったことを確認済み。これで直るかは未確認。
 - インストーラーは `mcp/.htaccess` も作る(Basic認証の対象外。トークン認証)。
 - テスト(ローカル・模擬YouTube API): 各メソッド・全5ツール・引数エラー・上限超過(`local_quota_exceeded`)・認証失敗10回で429・GET 405・不正JSON。
 - **未確認**: 本物のロリポップ上での MCP、claude.ai のコネクタ画面での登録(プランや画面の表記)、claude.ai 側のヘッダー設定の挙動。
