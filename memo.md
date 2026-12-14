@@ -40,6 +40,9 @@
 - 対応: ルートの `.htaccess` に `RewriteRule ^mcp$ mcp/index.php [L]` を足し、スラッシュなしでもリダイレクトせずに受ける(本番での効きは未確認)。通信ログに、パス・HTTPのバージョン・Accept・Content-Type・長さを追加(クエリは記録しない)。
 - 監査(別の Claude による俯瞰監査・2026-12-14)の指摘3を、Apache 2.4 の実測で確認: 前の対応(ルートの `RewriteRule ^mcp$`)は **効かなかった**(`/mcp` の POST は 301 のまま)。原因は、`mcp/.htaccess` に独自の `RewriteEngine` があると、ルートの規則が引き継がれないことと、mod_dir の 301 が書き換えの後に出ること。実測で効いた構成: ルートに書き換え規則を集約(`^mcp$`、OPTIONS、Authorization の予備経路)し、`mcp/.htaccess` には書き換えを置かず `DirectorySlash Off` を置く。スラッシュあり・なし・OPTIONS・Authorization の受け渡し・Basic認証の免除/保護が、すべて期待どおり。ただしロリポップで `DirectorySlash`(AllowOverride Indexes が必要)が許されるかは未確認。許されないと mcp/ が 500 になる(その行を消せば戻る)。
 - 認証ヘッダー(2026-12-14・実測): 本番で、同じトークンが `X-Api-Token` では 200、`Authorization: Bearer` では 401(ロリポップが Authorization を落とす)。監査によると、claude.ai のカスタムヘッダー名は承認制で、承認なしで使える標準名は `authorization` / `x-api-key` / `x-auth-token`(`X-Api-Token` は弾かれる可能性が高い)。→ 対応: `X-Api-Key` と `X-Auth-Token` も受け付ける。「Authorization(プレフィックスなし)」の送り方(`tk_…` だけ)も受ける。MCP では URL の `?token=` を受けない(公式が禁止)。API の `?token=` は従来どおり。
+- **動いた構成(2026-12-14・本番ロリポップ + claude.ai のブラウザ)**: コネクタ追加で、サーバーURL → サインイン方法「APIキー」→ 送り方 `Authorization: Bearer` → 「接続済み」。URL の入力時の赤い警告も出なくなった。効いたのは、(1) 認証なしで initialize / tools/list を通すこと、(2) `.htaccess` の更新(ルートに書き換えを集約、`mcp/.htaccess` に `DirectorySlash Off`、Authorization の受け渡し)。以前は同じトークンで `Authorization: Bearer` が 401 だったが、更新後に通ったと思われる(通信ログの「Authorization: あり」で要確認)。
+- 未確認: claude.ai のチャットで `yt_quota` / `yt_channel` を実際に呼んだ結果。Claude Code のセッションからは、このコネクタの認証が引き継がれず呼べなかった(別の認証情報のため)。
+- 残り(監査の指摘): 認証が必要なのを `tools/call` だけにする(通知・不明メソッドは 202 / -32601)、`MCP-Protocol-Version` の形式検査、許可外 Origin の 403。
 - インストーラーは `mcp/.htaccess` も作る(Basic認証の対象外。トークン認証)。
 - テスト(ローカル・模擬YouTube API): 各メソッド・全5ツール・引数エラー・上限超過(`local_quota_exceeded`)・認証失敗10回で429・GET 405・不正JSON。
 - **未確認**: 本物のロリポップ上での MCP、claude.ai のコネクタ画面での登録(プランや画面の表記)、claude.ai 側のヘッダー設定の挙動。
