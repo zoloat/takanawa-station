@@ -2,6 +2,7 @@
 // takanawa-station 管理画面: ツールのタブ / 設定 / ヘルプ。Basic認証の内側(.htaccess)で動く。
 require __DIR__ . '/core/core.php';
 require __DIR__ . '/core/ui.php';
+require __DIR__ . '/core/call.php';
 require __DIR__ . '/core/docs.php';
 
 date_default_timezone_set((string)st_config()['timezone']);
@@ -238,6 +239,9 @@ if ($p === 'settings') {
                 header('Location: ?p=settings');
                 exit;
             }
+        } elseif ($do === 'log_clear') {
+            st_comm_clear();
+            $msgs[] = ['ok', '通信ログを消しました。'];
         } elseif ($do === 'basic') {
             $user = trim((string)($_POST['user'] ?? ''));
             $pass = (string)($_POST['pass'] ?? '');
@@ -314,6 +318,25 @@ if ($p === 'settings') {
         . '<tr><td>MCP(Claudeのチャット用)</td><td><code>' . h(st_base_url() . '/mcp/') . '</code></td></tr>'
         . '<tr><td>PHP</td><td>' . h(PHP_VERSION) . '</td></tr><tr><td>HTTPS</td><td>' . (st_is_https() ? 'はい' : 'いいえ') . '</td></tr>'
         . '<tr><td>バージョン</td><td>' . h(ST_VERSION) . '</td></tr></table>';
+    // 通信ログ(折りたたみ)
+    $log = st_comm_read();
+    $o .= '<h2>通信ログ(直近' . ST_COMMLOG_MAX . '件)</h2><details><summary>開く(' . count($log) . '件)</summary>'
+        . '<div class="note">API と MCP に届いた通信の記録です。トークンの値は記録していません(ヘッダーが「あったか」だけ)。'
+        . 'サーバーの手前(WAF・Basic認証など)で止められた通信は、ここには残りません。「届いているはずなのに無い」こと自体が手がかりになります。</div>';
+    if (!$log) {
+        $o .= '<p class="note">まだ記録がありません。</p>';
+    } else {
+        $o .= '<div style="overflow-x:auto"><table><tr><th>時刻</th><th>入口</th><th>要求</th><th>X-Api-Token</th><th>Authorization</th><th>認証</th><th>状態</th><th>失敗回数</th><th>応答(先頭)</th><th>User-Agent / IP</th></tr>';
+        foreach ($log as $e) {
+            $o .= '<tr><td>' . h($e['t'] ?? '') . '</td><td>' . h(($e['ep'] ?? '') . ' ' . ($e['http'] ?? '')) . '</td><td>' . h($e['req'] ?? '')
+                . '</td><td>' . (!empty($e['x_api_token']) ? 'あり' : 'なし') . '</td><td>' . (!empty($e['authorization']) ? 'あり' : 'なし')
+                . (!empty($e['query_token']) ? ' / URL' : '') . '</td><td>' . h($e['auth'] ?? '') . '</td><td>' . h((string)($e['status'] ?? ''))
+                . '</td><td>' . h((string)($e['fails'] ?? '')) . '</td><td style="word-break:break-all;max-width:22em">' . h($e['resp'] ?? '')
+                . '</td><td style="word-break:break-all;max-width:16em">' . h($e['ua'] ?? '') . '<br>' . h($e['ip'] ?? '') . '</td></tr>';
+        }
+        $o .= '</table></div><form method="post" style="margin-top:.6em">' . st_csrf_field() . '<input type="hidden" name="do" value="log_clear"><button type="submit">ログを消す</button></form>';
+    }
+    $o .= '</details>';
     st_render('settings', ['title' => '設定 - takanawa-station', 'html' => $o]);
     exit;
 }

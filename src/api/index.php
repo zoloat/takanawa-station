@@ -15,11 +15,14 @@ header('X-Robots-Tag: noindex, nofollow');
 
 $ctxTool = null;
 $ctxAction = null;
+st_comm_begin('api');
 
 function api_out(int $http, array $body): void
 {
     http_response_code($http);
-    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    $j = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    st_comm_end($http, (string)$j);
+    echo $j;
     exit;
 }
 
@@ -52,6 +55,7 @@ try {
     $tool = isset($_GET['tool']) && !is_array($_GET['tool']) ? trim((string)$_GET['tool']) : '';
     $action = isset($_GET['action']) && !is_array($_GET['action']) ? trim((string)$_GET['action']) : '';
     $ctxAction = $action !== '' ? $action : null;
+    st_comm_set('req', ($tool !== '' ? $tool . ' / ' : '') . ($action !== '' ? $action : '-'));
 
     if ($action === 'tools' && $tool === '') {
         api_out(200, ['ok' => true, 'action' => 'tools', 'data' => ['tools' => st_tools_status()], 'fetchedAt' => date('c')]);

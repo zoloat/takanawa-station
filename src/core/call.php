@@ -3,6 +3,74 @@
 
 const ST_FAIL_MAX = 10;     // この回数失敗したら
 const ST_FAIL_WINDOW = 900; // 15分間ブロック
+const ST_COMMLOG_MAX = 20;  // 通信ログに残す件数
+
+// ---------- 通信ログ(設定ページの最下部で見られる直近の記録。トークンの値は一切記録しない) ----------
+
+/** リクエストの受付時に呼ぶ。$endpoint は 'api' か 'mcp' */
+function st_comm_begin(string $endpoint): void
+{
+    $ua = preg_replace('/[^\x20-\x7E]/', '?', (string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    $GLOBALS['st_comm'] = [
+        'ep' => $endpoint,
+        'http' => (string)($_SERVER['REQUEST_METHOD'] ?? ''),
+        'ua' => substr($ua, 0, 100),
+        'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+        // ヘッダー等が「あったか」だけ。値は記録しない
+        'x_api_token' => st_header('X-Api-Token') !== '',
+        'authorization' => st_header('Authorization') !== '' || !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']),
+        'query_token' => isset($_GET['token']),
+        'req' => '',
+        'auth' => '-',
+    ];
+}
+
+function st_comm_set(string $key, string $value): void
+{
+    if (isset($GLOBALS['st_comm'])) {
+        $GLOBALS['st_comm'][$key] = $value;
+    }
+}
+
+/** 返事を出す直前に呼ぶ。ログの失敗で本処理を止めない */
+function st_comm_end(int $status, string $response): void
+{
+    if (!isset($GLOBALS['st_comm'])) {
+        return;
+    }
+    try {
+        $e = $GLOBALS['st_comm'];
+        unset($GLOBALS['st_comm']);
+        $fails = 0;
+        $rl = @json_decode((string)@file_get_contents(st_data_dir() . '/ratelimit.json'), true);
+        $k = hash('sha256', $e['ip'] !== '' ? $e['ip'] : 'unknown');
+        if (is_array($rl) && isset($rl[$k]['n'])) {
+            $fails = (int)$rl[$k]['n'];
+        }
+        $e['t'] = (new DateTime('now', new DateTimeZone((string)st_config()['timezone'])))->format('Y-m-d H:i:s');
+        $e['status'] = $status;
+        $e['resp'] = mb_substr(preg_replace('/\s+/', ' ', $response), 0, 300);
+        $e['fails'] = $fails;
+        st_locked_json('commlog.json', function (array &$d) use ($e) {
+            array_unshift($d, $e);
+            $d = array_slice($d, 0, ST_COMMLOG_MAX);
+        });
+    } catch (Throwable $x) {
+        // 記録できなくても、本処理は続ける
+    }
+}
+
+/** 設定ページ用: 新しい順 */
+function st_comm_read(): array
+{
+    $d = @json_decode((string)@file_get_contents(st_data_dir() . '/commlog.json'), true);
+    return is_array($d) ? $d : [];
+}
+
+function st_comm_clear(): void
+{
+    @file_put_contents(st_data_dir() . '/commlog.json', '[]', LOCK_EX);
+}
 
 /** リクエストのヘッダーを、大文字小文字を区別せず取る(サーバーによって $_SERVER に出ないことがあるため、関数でも探す) */
 function st_header(string $name): string
@@ -42,6 +110,7 @@ function st_authenticate(): string
 {
     $cfg = st_config();
     if (!st_is_https() && empty($cfg['allow_http'])) {
+        st_comm_set('auth', 'NG: https_required');
         throw new StException('HTTPS でアクセスしてください(トークンを平文で送らないため)。', 403, 'https_required');
     }
     $ipKey = hash('sha256', (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
@@ -56,6 +125,7 @@ function st_authenticate(): string
     });
     if ($blocked) {
         header('Retry-After: ' . ST_FAIL_WINDOW);
+        st_comm_set('auth', 'NG: too_many_failures');
         throw new StException('認証の失敗が続いたため、しばらくアクセスを受け付けません。', 429, 'too_many_failures');
     }
     $given = st_request_token();
@@ -73,11 +143,13 @@ function st_authenticate(): string
             $n = isset($d[$ipKey]['n']) ? (int)$d[$ipKey]['n'] : 0;
             $d[$ipKey] = ['n' => $n + 1, 't' => $now];
         });
+        st_comm_set('auth', 'NG: unauthorized');
         throw new StException('トークンが無効です。X-Api-Token: <token> または Authorization: Bearer <token> を付けてください(Authorization が届かないサーバーでは、X-Api-Token を使います)。', 401, 'unauthorized');
     }
     st_locked_json('ratelimit.json', function (array &$d) use ($ipKey) {
         unset($d[$ipKey]);
     });
+    st_comm_set('auth', 'OK');
     return $tokenName;
 }
 

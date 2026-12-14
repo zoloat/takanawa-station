@@ -10,6 +10,7 @@ require dirname(__DIR__) . '/core/core.php';
 require dirname(__DIR__) . '/core/call.php';
 
 @set_time_limit(90);
+st_comm_begin('mcp');
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -34,8 +35,24 @@ function mcp_all_public(array $msgs): bool
 function mcp_send($body, int $http = 200): void
 {
     http_response_code($http);
-    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    $j = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    st_comm_end($http, (string)$j);
+    echo $j;
     exit;
+}
+
+/** ログ用の要約: メソッド名(tools/call は呼んだツール名つき)。引数の中身は記録しない */
+function mcp_describe(array $msgs): string
+{
+    $o = [];
+    foreach (array_slice($msgs, 0, 5) as $m) {
+        $x = is_array($m) && isset($m['method']) && is_string($m['method']) ? substr($m['method'], 0, 40) : '?';
+        if ($x === 'tools/call' && isset($m['params']['name']) && is_string($m['params']['name'])) {
+            $x .= ' ' . substr($m['params']['name'], 0, 40);
+        }
+        $o[] = $x;
+    }
+    return implode(', ', $o);
 }
 
 function mcp_rpc_error($id, int $code, string $message, ?array $data = null): array
@@ -234,12 +251,15 @@ try {
 
     $isBatch = array_keys($json) === range(0, count($json) - 1);
     // 認証が要るのは、公開メソッド以外が1つでも含まれるとき。公開メソッドだけなら、認証を行わず、失敗にも数えない
+    st_comm_set('req', mcp_describe($isBatch ? $json : [$json]));
     if (!mcp_all_public($isBatch ? $json : [$json])) {
         try {
             st_authenticate();
         } catch (StException $e) {
             mcp_send(mcp_rpc_error(null, -32001, $e->getMessage(), ['code' => $e->errCode]), $e->http);
         }
+    } else {
+        st_comm_set('auth', '不要(公開メソッド)');
     }
     $replies = [];
     foreach ($isBatch ? $json : [$json] as $m) {
@@ -250,6 +270,7 @@ try {
     }
     if (!$replies) {
         http_response_code(202); // 通知だけのとき: 本文なし
+        st_comm_end(202, '(本文なし)');
         exit;
     }
     mcp_send($isBatch ? $replies : $replies[0]);
