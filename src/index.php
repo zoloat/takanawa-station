@@ -170,6 +170,7 @@ if ($p === 'help') {
         . '<li>「設定」タブの「AI連携用ファイル」から <code>SKILL.md</code> などをダウンロードして、AIに渡す。</li>'
         . '<li>AIごとに、トークンを発行して渡す(ネットワークシークレットや環境変数。チャットには貼らない)。</li></ol>'
         . '<h2>トークンについて</h2><p>トークンは全ツール共通で、AIごとに発行できます。サーバーには、元に戻せない形(ハッシュ)でしか保存されません。発行直後の画面でしか値を見られないので、その場で控えてください。無くしたら、取り消して発行し直します。</p>'
+        . '<h2>Claudeのチャット(claude.ai)から使う</h2><p>claude.ai の「カスタムコネクタ」に、設定ページの「サーバー情報」にある <b>MCP のURL</b>(<code>…/mcp/</code>)を登録します。接続の設定にある「リクエストヘッダー」には、名前に <code>X-Api-Token</code>、値に発行したトークンを入れてください。トークンはこの欄にだけ入れ、チャットには貼りません。コネクタが使えるプランかどうかは、claude.ai 側の仕様によります。</p>'
         . '<p>トークンは、ヘッダー <code>X-Api-Token: &lt;トークン&gt;</code> で送るのがおすすめです(どのサーバーでも届きます)。標準の <code>Authorization: Bearer</code> は、一部のレンタルサーバーで、サーバー側に捨てられて届かないことがあります。AIの環境の「ネットワークシークレット」にも、ヘッダー名 <code>X-Api-Token</code>(プレフィックスなし)で登録してください。</p>';
     foreach (st_enabled_ids() as $id) {
         $m = st_tool($id);
@@ -310,6 +311,7 @@ if ($p === 'settings') {
     $o .= '<h2>サーバー情報</h2><table>'
         . '<tr><td>管理画面</td><td><code>' . h(st_base_url() . '/') . '</code></td></tr>'
         . '<tr><td>API</td><td><code>' . h(st_base_url() . '/api/') . '</code></td></tr>'
+        . '<tr><td>MCP(Claudeのチャット用)</td><td><code>' . h(st_base_url() . '/mcp/') . '</code></td></tr>'
         . '<tr><td>PHP</td><td>' . h(PHP_VERSION) . '</td></tr><tr><td>HTTPS</td><td>' . (st_is_https() ? 'はい' : 'いいえ') . '</td></tr>'
         . '<tr><td>バージョン</td><td>' . h(ST_VERSION) . '</td></tr></table>';
     st_render('settings', ['title' => '設定 - takanawa-station', 'html' => $o]);

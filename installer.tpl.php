@@ -188,8 +188,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             . "Options -Indexes\n"
             . "<IfModule mod_setenvif.c>\n  SetEnvIf Authorization \"(.+)\" HTTP_AUTHORIZATION=\$1\n</IfModule>\n"
             . "<IfModule mod_rewrite.c>\n  RewriteEngine On\n  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]\n</IfModule>\n";
-        if (@file_put_contents($target . '/api/.htaccess', $apiHt) === false) {
-            $failed[] = 'api/.htaccess';
+        // MCP の入口(claude.ai のカスタムコネクタ用)も、同じくトークン認証
+        foreach (['api', 'mcp'] as $d) {
+            if (!is_dir($target . '/' . $d)) {
+                @mkdir($target . '/' . $d, 0755, true);
+            }
+            if (@file_put_contents($target . '/' . $d . '/.htaccess', $apiHt) === false) {
+                $failed[] = $d . '/.htaccess';
+            }
         }
 
         // 2) 設定ファイル(既存のツール設定は引き継ぐ。チェックだけ更新)

@@ -1,0 +1,241 @@
+<?php
+// MCP(Model Context Protocol)の入口。claude.ai の「カスタムコネクタ」から使う。
+// Streamable HTTP・ステートレス: POST の JSON-RPC 2.0 に JSON で1回答える(SSE・常駐なし)。GET は 405。
+// 認証・上限・入力検査は API と同じ部品(core/call.php)を使う。
+// 認証: X-Api-Token ヘッダー(推奨)または Authorization: Bearer <token>。コネクタの「リクエストヘッダー」に設定する。
+
+require dirname(__DIR__) . '/core/core.php';
+require dirname(__DIR__) . '/core/call.php';
+
+@set_time_limit(90);
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('X-Robots-Tag: noindex, nofollow');
+// CORS は意図的に許可しない
+
+const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const MCP_MAX_BODY = 1048576; // 1MB
+
+function mcp_send($body, int $http = 200): void
+{
+    http_response_code($http);
+    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    exit;
+}
+
+function mcp_rpc_error($id, int $code, string $message, ?array $data = null): array
+{
+    $e = ['code' => $code, 'message' => $message];
+    if ($data !== null) {
+        $e['data'] = $data;
+    }
+    return ['jsonrpc' => '2.0', 'id' => $id, 'error' => $e];
+}
+
+/** 引数1個分の JSON Schema */
+function mcp_param_schema(array $p): array
+{
+    $s = [];
+    switch ($p['type'] ?? 'string') {
+        case 'int':
+            $s['type'] = 'integer';
+            $s['minimum'] = (int)($p['min'] ?? 1);
+            if (isset($p['max'])) {
+                $s['maximum'] = (int)$p['max'];
+            }
+            break;
+        case 'bool':
+            $s['type'] = 'boolean';
+            break;
+        case 'enum':
+            $s['type'] = 'string';
+            $s['enum'] = array_values((array)$p['enum']);
+            break;
+        default:
+            $s['type'] = 'string';
+            $s['maxLength'] = (int)($p['max'] ?? 300);
+    }
+    if (!empty($p['desc'])) {
+        $s['description'] = (string)$p['desc'];
+    }
+    if (array_key_exists('default', $p)) {
+        $s['default'] = $p['default'];
+    }
+    return $s;
+}
+
+/** 公開するツール一覧。名前 => [tool, action, 定義]。入れてあって有効なツールだけ。 */
+function mcp_catalog(): array
+{
+    $cat = [];
+    foreach (st_tools() as $id => $m) {
+        if (!st_tool_enabled($id)) {
+            continue;
+        }
+        foreach ((array)$m['actions'] as $action => $def) {
+            $cat[$id . '_' . $action] = ['tool' => $id, 'action' => $action, 'def' => $def, 'm' => $m];
+        }
+        $cat[$id . '_quota'] = [
+            'tool' => $id, 'action' => 'quota', 'm' => $m,
+            'def' => ['summary' => '残りの上限(自前で数えた目安)を確認する', 'cost' => '0', 'params' => []],
+        ];
+    }
+    return $cat;
+}
+
+function mcp_tools_list(): array
+{
+    $out = [];
+    foreach (mcp_catalog() as $name => $c) {
+        $props = [];
+        $req = [];
+        foreach ((array)($c['def']['params'] ?? []) as $p) {
+            $props[$p['name']] = mcp_param_schema($p);
+            if (!empty($p['required'])) {
+                $req[] = $p['name'];
+            }
+        }
+        $schema = ['type' => 'object', 'properties' => (object)$props, 'additionalProperties' => false];
+        if ($req) {
+            $schema['required'] = $req;
+        }
+        $desc = '[' . $c['m']['name'] . '] ' . $c['def']['summary'];
+        if (isset($c['def']['cost'])) {
+            $desc .= '(消費の目安: ' . $c['def']['cost'] . ')';
+        }
+        $out[] = [
+            'name' => $name,
+            'title' => $c['m']['name'] . ': ' . $c['action'],
+            'description' => $desc,
+            'inputSchema' => $schema,
+            'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false, 'openWorldHint' => true],
+        ];
+    }
+    return $out;
+}
+
+/** tools/call の本体。結果は MCP の「ツール実行結果」(失敗も isError で返す) */
+function mcp_tool_call(string $name, array $args): array
+{
+    $c = mcp_catalog()[$name];
+    $src = [];
+    foreach ($args as $k => $v) {
+        if (is_bool($v)) {
+            $src[$k] = $v ? '1' : '0';
+        } elseif (is_int($v) || is_float($v)) {
+            $src[$k] = (string)$v;
+        } elseif (is_string($v)) {
+            $src[$k] = $v;
+        }
+    }
+    $body = ['ok' => true, 'tool' => $c['tool'], 'action' => $c['action']];
+    $isError = false;
+    try {
+        $r = st_call($c['tool'], $c['action'], $src);
+        if ($r['data'] !== null) {
+            $body['data'] = $r['data'];
+        }
+        $body['fetchedAt'] = date('c');
+        $body['quota'] = $r['quota'];
+    } catch (StException $e) {
+        $isError = true;
+        $pre = in_array($e->errCode, ['unknown_tool', 'tool_not_enabled', 'not_configured', 'unknown_action'], true);
+        $body = ['ok' => false, 'tool' => $c['tool'], 'action' => $c['action'], 'error' => ['code' => $e->errCode, 'message' => $e->getMessage()]];
+        $q = $pre ? null : st_quota_or_null($c['tool']);
+        if ($q !== null) {
+            $body['quota'] = $q;
+        }
+    } catch (Throwable $e) {
+        $isError = true;
+        $body = ['ok' => false, 'tool' => $c['tool'], 'action' => $c['action'], 'error' => ['code' => 'internal_error', 'message' => '予期しないエラーが発生しました。']];
+    }
+    $text = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
+    return ['content' => [['type' => 'text', 'text' => $text]], 'isError' => $isError];
+}
+
+/** 1件のメッセージを処理する。返事が要らない(通知)ときは null */
+function mcp_handle($msg): ?array
+{
+    if (!is_array($msg) || ($msg['jsonrpc'] ?? '') !== '2.0' || !isset($msg['method']) || !is_string($msg['method'])
+        || (isset($msg['params']) && !is_array($msg['params']))) {
+        $id = is_array($msg) && isset($msg['id']) && (is_int($msg['id']) || is_string($msg['id'])) ? $msg['id'] : null;
+        return mcp_rpc_error($id, -32600, 'Invalid Request');
+    }
+    $isNotification = !array_key_exists('id', $msg);
+    $id = $msg['id'] ?? null;
+    if (!$isNotification && !is_int($id) && !is_string($id)) {
+        return mcp_rpc_error(null, -32600, 'Invalid Request');
+    }
+    $method = $msg['method'];
+    $params = $msg['params'] ?? [];
+
+    if ($isNotification) {
+        return null; // notifications/initialized など。何もしない
+    }
+    switch ($method) {
+        case 'initialize':
+            $want = isset($params['protocolVersion']) && is_string($params['protocolVersion']) ? $params['protocolVersion'] : '';
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => [
+                'protocolVersion' => in_array($want, MCP_VERSIONS, true) ? $want : MCP_VERSIONS[0],
+                'capabilities' => ['tools' => ['listChanged' => false]],
+                'serverInfo' => ['name' => 'takanawa-station', 'version' => ST_VERSION],
+                'instructions' => '外部サービスの公開データを取得する読み取り専用のツール群。データは取得するだけで、分析や要約は呼び出し側が行う。'
+                    . '各ツールの結果の quota は、自前で数えた1日の上限の目安。近づいたら件数を絞るか、取得を止めて利用者に伝える。同じデータを何度も取り直さない。',
+            ]];
+        case 'ping':
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => (object)[]];
+        case 'tools/list':
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['tools' => mcp_tools_list()]];
+        case 'tools/call':
+            $name = isset($params['name']) && is_string($params['name']) ? $params['name'] : '';
+            $args = $params['arguments'] ?? [];
+            if (!is_array($args) || ($args && array_keys($args) === range(0, count($args) - 1))) {
+                return mcp_rpc_error($id, -32602, 'arguments はオブジェクトで指定してください。');
+            }
+            if (!isset(mcp_catalog()[$name])) {
+                return mcp_rpc_error($id, -32602, 'Unknown tool: ' . substr(preg_replace('/[^\w.-]/', '?', $name), 0, 60));
+            }
+            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => mcp_tool_call($name, $args)];
+        default:
+            return mcp_rpc_error($id, -32601, 'Method not found');
+    }
+}
+
+try {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        header('Allow: POST');
+        mcp_send(mcp_rpc_error(null, -32000, 'POST で呼び出してください(このサーバーはストリームを持ちません)。'), 405);
+    }
+    date_default_timezone_set((string)st_config()['timezone']);
+    try {
+        st_authenticate();
+    } catch (StException $e) {
+        mcp_send(mcp_rpc_error(null, -32001, $e->getMessage(), ['code' => $e->errCode]), $e->http);
+    }
+
+    $raw = (string)file_get_contents('php://input', false, null, 0, MCP_MAX_BODY + 1);
+    if (strlen($raw) > MCP_MAX_BODY) {
+        mcp_send(mcp_rpc_error(null, -32600, 'リクエストが大きすぎます。'), 413);
+    }
+    $json = json_decode($raw, true);
+    if ($json === null || !is_array($json) || $json === []) {
+        mcp_send(mcp_rpc_error(null, $json === null ? -32700 : -32600, $json === null ? 'Parse error' : 'Invalid Request'), 400);
+    }
+
+    $isBatch = array_keys($json) === range(0, count($json) - 1);
+    $replies = [];
+    foreach ($isBatch ? $json : [$json] as $m) {
+        $r = mcp_handle($m);
+        if ($r !== null) {
+            $replies[] = $r;
+        }
+    }
+    if (!$replies) {
+        http_response_code(202); // 通知だけのとき: 本文なし
+        exit;
+    }
+    mcp_send($isBatch ? $replies : $replies[0]);
+} catch (Throwable $e) {
+    mcp_send(mcp_rpc_error(null, -32603, 'Internal error'), 500);
+}

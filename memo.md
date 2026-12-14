@@ -25,6 +25,17 @@
 - **`Authorization` ヘッダーが PHP に届かなかった**(401)。`X-Api-Token` では通った。→ 対応: X-Api-Token を推奨に変更(マニュアル・スキル・openapi・ヘルプ・README)、API は getallheaders でも探す、`api/.htaccess` に `SetEnvIf Authorization` を追加(ロリポップで効くかは未確認。効かなくても X-Api-Token で動く)。
 - 次の確認: 本物のYouTubeの取得、`.htaccess` の追加分が効くか。
 
+## MCP の入口(2026-12-14)
+
+- 経緯: クラウド環境の「ネットワークシークレット」はクラウドセッション(Claude Code)でしか効かない。claude.ai のチャットから使うには、MCP をレンタルサーバー側(station)で受けるしかない。
+- 追加: `src/mcp/index.php`(Streamable HTTP・ステートレス。POST の JSON-RPC 2.0 に JSON で1回答える。GET は 405。SSE・常駐なし)。メソッド: initialize / notifications/initialized(202) / ping / tools/list / tools/call(バッチ可)。
+- ツール名は `<ツール名>_<操作>`(`yt_channel` `yt_videos` `yt_video` `yt_comments` `yt_quota`)。inputSchema は紹介ファイルの params から自動生成。失敗は `isError:true` の結果。
+- 共通化: 認証・失敗ブロック・呼び出し・入力検査を `src/core/call.php` に切り出し、API と MCP で共有。**既存 API の出力は変えない**(旧版と新版に同じ19リクエストを送り、差分0を確認。途中で見つけた2件の差は、新版を旧版に合わせて解消)。
+- 認証: `X-Api-Token`(推奨)と `Authorization: Bearer` の両方。ロリポップでは Authorization が届かないため、コネクタの「リクエストヘッダー」には X-Api-Token を使う想定。
+- インストーラーは `mcp/.htaccess` も作る(Basic認証の対象外。トークン認証)。
+- テスト(ローカル・模擬YouTube API): 各メソッド・全5ツール・引数エラー・上限超過(`local_quota_exceeded`)・認証失敗10回で429・GET 405・不正JSON。
+- **未確認**: 本物のロリポップ上での MCP、claude.ai のコネクタ画面での登録(プランや画面の表記)、claude.ai 側のヘッダー設定の挙動。
+
 ## 未実装・保留
 
 - 実サーバーでの確認の残り(Basic認証が効くか、実際のYouTube APIでの取得)。

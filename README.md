@@ -59,6 +59,14 @@ AIが直接読めない外部サービスのデータを、このサーバーを
 - 返事: `{ok, tool, action, data, fetchedAt, quota:{used,limit,resetAt,unit}}`。失敗は `{ok:false, tool, action, error:{code,message}}`。
 - 未設定のツール: 503 `not_configured` / 入れていないツール: 404 `tool_not_enabled`。
 
+## Claude のチャットから使う(MCP)
+
+claude.ai の「カスタムコネクタ」から使えます。入口は `https://…/station-xxxxxxxx/mcp/`(POST のみ・ステートレス。SSE や常駐プロセスは使いません)。
+
+- コネクタの接続設定の「リクエストヘッダー」に、`X-Api-Token: <トークン>` を入れます(トークンはチャットに貼らない)。`Authorization: Bearer` も使えますが、サーバーによっては届きません。
+- ツール名は `<ツール名>_<操作>`(例: `yt_channel` `yt_videos` `yt_video` `yt_comments` `yt_quota`)。引数、自前の1日の上限、認証失敗のブロックは、API と同じ仕組みです。
+- 失敗は、結果の `isError` が true になり、本文に `{ok:false, error:{code,message}}` が入ります。
+
 ## 構成
 
 ```
@@ -67,8 +75,9 @@ station/
   installer.tpl.php     インストーラーの雛形
   src/
     index.php           管理画面(ツールのタブ / 設定 / ヘルプ)
-    api/index.php       AI向けAPIの入口(認証・振り分け・入力チェック)
-    core/               共通部品(設定・ツール登録・自前上限・トークン・入力チェック・文書の生成・画面)
+    api/index.php       AI向けAPIの入口
+    mcp/index.php       MCPの入口(claude.ai のカスタムコネクタ用)
+    core/               共通部品(設定・ツール登録・自前上限・トークン・認証と呼び出し・入力チェック・文書の生成・画面)
     tools/<id>/         ツール1つ分(tool.php が「紹介ファイル」)
 ```
 
