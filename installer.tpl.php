@@ -182,18 +182,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         // APIフォルダはBasic認証の対象外(トークン認証)にする
-        $apiHt = "# APIはトークン認証。Basic認証は外す(install.php が生成)\n"
+        $baseHt = "# APIはトークン認証。Basic認証は外す(install.php が生成)\n"
             . "<IfModule mod_authz_core.c>\n  Require all granted\n</IfModule>\n"
             . "<IfModule !mod_authz_core.c>\n  Satisfy any\n  Allow from all\n</IfModule>\n"
             . "Options -Indexes\n"
-            . "<IfModule mod_setenvif.c>\n  SetEnvIf Authorization \"(.+)\" HTTP_AUTHORIZATION=\$1\n</IfModule>\n"
-            . "<IfModule mod_rewrite.c>\n  RewriteEngine On\n  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]\n</IfModule>\n";
-        // MCP の入口(claude.ai のカスタムコネクタ用)も、同じくトークン認証。OPTIONS(ブラウザの事前確認)も PHP に回す
-        $mcpHt = str_replace(
-            "  RewriteEngine On\n",
-            "  RewriteEngine On\n  RewriteCond %{REQUEST_METHOD} OPTIONS\n  RewriteRule ^\$ index.php [L]\n",
-            $apiHt
-        );
+            . "<IfModule mod_setenvif.c>\n  SetEnvIf Authorization \"(.+)\" HTTP_AUTHORIZATION=\$1\n</IfModule>\n";
+        $apiHt = $baseHt . "<IfModule mod_rewrite.c>\n  RewriteEngine On\n  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]\n</IfModule>\n";
+        // MCP の入口(claude.ai のカスタムコネクタ用)も、同じくトークン認証。
+        // ここには書き換え規則(RewriteEngine)を置かない: 置くと、ルートの規則が引き継がれなくなる(ルートの .htaccess に集約している)。
+        // DirectorySlash Off: /mcp(末尾スラッシュなし)を 301 で飛ばさない(飛ばすと POST が GET に変わって失敗する)
+        $mcpHt = $baseHt . "DirectorySlash Off\n";
         foreach (['api', 'mcp'] as $d) {
             if (!is_dir($target . '/' . $d)) {
                 @mkdir($target . '/' . $d, 0755, true);
@@ -247,8 +245,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             . "Require valid-user\n"
             . "Options -Indexes\n"
             . "<FilesMatch \"^(config|tokens)\\.php$|^\\.ht\">\n" . st_deny_block() . "</FilesMatch>\n"
-            . "# /mcp(末尾スラッシュなし)を、リダイレクトせずに受ける(リダイレクトされると POST が GET に変わって失敗する)\n"
-            . "<IfModule mod_rewrite.c>\n  RewriteEngine On\n  RewriteRule ^mcp\$ mcp/index.php [L]\n</IfModule>\n";
+            . "# MCP: /mcp(末尾スラッシュなし)をリダイレクトせずに受ける。OPTIONS(ブラウザの事前確認)も index.php に回す。\n"
+            . "# mcp/.htaccess に DirectorySlash Off がある(両方そろって効く)。Authorization の予備の受け渡しもここ。\n"
+            . "<IfModule mod_rewrite.c>\n  RewriteEngine On\n  RewriteRule ^mcp\$ mcp/index.php [L]\n  RewriteCond %{REQUEST_METHOD} OPTIONS\n  RewriteRule ^mcp/\$ mcp/index.php [L]\n  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]\n</IfModule>\n";
         if (@file_put_contents($target . '/.htaccess', $htaccess, LOCK_EX) === false) {
             $failed[] = '.htaccess';
         }
