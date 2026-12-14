@@ -47,6 +47,7 @@
 - 対応: 認証が必要なのを `tools/call` だけにした。未対応のメソッドは、認証なしで -32601 を返し、失敗回数に数えない。クライアントからの JSON-RPC 応答・通知は 202。
 - **MCP が実際に動いた(2026-12-14・本番ロリポップ)**: claude.ai のコネクタを、サインイン方法「APIキー」・送り方 `x-api-token`(カスタムヘッダー)・新しく発行したトークンで追加し直したら、`yt_quota` と `yt_channel` が通り、実データ(@YuzunoTempura: 登録者1,940・動画810本)が返った。Claude Code のクラウドセッションからも、同じコネクタ経由で呼べた。`Authorization: Bearer` は、ロリポップで PHP に届かず(ログで Authorization がずっと「なし」)、tools/call が 401 になる。→ ロリポップでは、カスタムヘッダー `x-api-token` を使う。保存済みの認証情報は再表示できないので、変えるときは、コネクタを削除して追加し直す。
 - 新しい `station/`(plain)の1日の上限は、既定の 8000(以前の別の設置先では 5000 に設定していた)。変えたいときは、YT の設定ページで。
+- 確認用スクリプト: `notes/curl-check.sh`(claude.ai を触る前に、手元の curl で、MCP 入口の挙動を OK/NG の表で確かめる)。本番(旧版)に流したところ、`server/discover` などの未対応メソッドが 401 になり、サーバーの `mcp/index.php` が `23b4542` より前の版だと分かった。
 - 別ノート: ロリポップに MCP を作るときの実装内容と注意点は、[notes/mcp-on-lolipop.md](notes/mcp-on-lolipop.md) にまとめた(症状→原因→対処の表、`.htaccess` の構成、切り分けの道具、未確認の項目)。
 - インストーラーは `mcp/.htaccess` も作る(Basic認証の対象外。トークン認証)。
 - テスト(ローカル・模擬YouTube API): 各メソッド・全5ツール・引数エラー・上限超過(`local_quota_exceeded`)・認証失敗10回で429・GET 405・不正JSON。
