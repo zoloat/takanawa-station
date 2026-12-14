@@ -188,12 +188,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             . "Options -Indexes\n"
             . "<IfModule mod_setenvif.c>\n  SetEnvIf Authorization \"(.+)\" HTTP_AUTHORIZATION=\$1\n</IfModule>\n"
             . "<IfModule mod_rewrite.c>\n  RewriteEngine On\n  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]\n</IfModule>\n";
-        // MCP の入口(claude.ai のカスタムコネクタ用)も、同じくトークン認証
+        // MCP の入口(claude.ai のカスタムコネクタ用)も、同じくトークン認証。OPTIONS(ブラウザの事前確認)も PHP に回す
+        $mcpHt = str_replace(
+            "  RewriteEngine On\n",
+            "  RewriteEngine On\n  RewriteCond %{REQUEST_METHOD} OPTIONS\n  RewriteRule ^\$ index.php [L]\n",
+            $apiHt
+        );
         foreach (['api', 'mcp'] as $d) {
             if (!is_dir($target . '/' . $d)) {
                 @mkdir($target . '/' . $d, 0755, true);
             }
-            if (@file_put_contents($target . '/' . $d . '/.htaccess', $apiHt) === false) {
+            if (@file_put_contents($target . '/' . $d . '/.htaccess', $d === 'mcp' ? $mcpHt : $apiHt) === false) {
                 $failed[] = $d . '/.htaccess';
             }
         }

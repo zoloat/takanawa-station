@@ -16,6 +16,7 @@ function st_comm_begin(string $endpoint): void
         'http' => (string)($_SERVER['REQUEST_METHOD'] ?? ''),
         'ua' => substr($ua, 0, 100),
         'ip' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+        'origin' => substr(preg_replace('/[^\x20-\x7E]/', '?', (string)($_SERVER['HTTP_ORIGIN'] ?? '')), 0, 80),
         // ヘッダー等が「あったか」だけ。値は記録しない
         'x_api_token' => st_header('X-Api-Token') !== '',
         'authorization' => st_header('Authorization') !== '' || !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']),

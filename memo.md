@@ -35,6 +35,7 @@
 - 追記(2026-12-14): コネクタ追加画面で「MCPサーバーが見つかりません」になった。トークンなしの initialize に 401 を返していたのが原因と推測し、`initialize` / `notifications/initialized` / `ping` / `tools/list` は認証なしで通すように変更(`tools/call`・不明メソッド・それらを含むバッチは認証必須。認証なしの呼び出しは失敗回数に数えない)。本番で GET は 405・認証なし POST は 401 だったことを確認済み。これで直るかは未確認。
 - 通信ログ(2026-12-14): 設定ページの最下部に「通信ログ(直近20件・折りたたみ)」を追加。API と MCP の両方を `data/commlog.json` に記録(時刻・入口・要求・X-Api-Token/Authorization/URLトークンが「あったか」・認証結果・状態・失敗回数・応答の先頭300字・User-Agent・IP)。**トークンの値は記録しない**。サーバーの手前(WAF・Basic認証)で止まった通信は残らない。「ログを消す」ボタンあり。コネクタ追加の失敗原因の切り分け用。
 - 切り分けメモ(コネクタ追加が失敗): 本番で認証なしの initialize / initialized / ping / tools/list は 200/202。User-Agent・Origin・Accept を変えても同じ。`/mcp`(スラッシュなし)の POST は 301。応答は0.3〜1秒。原因は未特定。通信ログで、リクエストが届いているかを見る。
+- OPTIONS 対応(2026-12-14・仮説): ロリポップのアクセスログが当日分を見られず、本番の `/mcp/` への OPTIONS は Apache が PHP の手前で答える(通信ログに残らない)ことが分かった。ブラウザ発の確認(CORS)かもしれないため、`mcp/.htaccess` で OPTIONS を index.php に回し、`https://claude.ai` / `https://claude.com` の Origin にだけ CORS を許可して、通信ログに Origin も残す。原因かどうかは未確認(本番での `.htaccess` の効きも未確認)。
 - インストーラーは `mcp/.htaccess` も作る(Basic認証の対象外。トークン認証)。
 - テスト(ローカル・模擬YouTube API): 各メソッド・全5ツール・引数エラー・上限超過(`local_quota_exceeded`)・認証失敗10回で429・GET 405・不正JSON。
 - **未確認**: 本物のロリポップ上での MCP、claude.ai のコネクタ画面での登録(プランや画面の表記)、claude.ai 側のヘッダー設定の挙動。

@@ -19,6 +19,19 @@ header('X-Robots-Tag: noindex, nofollow');
 
 const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MCP_MAX_BODY = 1048576; // 1MB
+// ブラウザ(claude.ai の画面)から直接確認されることがあるため、この Origin に限って CORS を許可する。他は許可しない
+const MCP_CORS_ORIGINS = ['https://claude.ai', 'https://claude.com'];
+
+function mcp_cors(): bool
+{
+    $o = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+    if ($o === '' || !in_array($o, MCP_CORS_ORIGINS, true)) {
+        return false;
+    }
+    header('Access-Control-Allow-Origin: ' . $o);
+    header('Vary: Origin');
+    return true;
+}
 const MCP_PUBLIC_METHODS = ['initialize', 'notifications/initialized', 'ping', 'tools/list'];
 
 /** メッセージ(またはバッチ)の全部が、認証なしで通してよいメソッドか */
@@ -234,6 +247,19 @@ function mcp_handle($msg): ?array
 }
 
 try {
+    $cors = mcp_cors();
+    if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+        // 事前確認(プリフライト)。許可する Origin にだけ、許可の内容を返す
+        if ($cors) {
+            header('Access-Control-Allow-Methods: POST, GET, OPTIONS');
+            header('Access-Control-Allow-Headers: Content-Type, Accept, X-Api-Token, Authorization, Mcp-Protocol-Version, Mcp-Session-Id');
+            header('Access-Control-Max-Age: 600');
+        }
+        header('Allow: POST, GET, OPTIONS');
+        http_response_code(204);
+        st_comm_end(204, $cors ? '(CORS許可: ' . $_SERVER['HTTP_ORIGIN'] . ')' : '(CORS不許可)');
+        exit;
+    }
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         header('Allow: POST');
         mcp_send(mcp_rpc_error(null, -32000, 'POST で呼び出してください(このサーバーはストリームを持ちません)。'), 405);

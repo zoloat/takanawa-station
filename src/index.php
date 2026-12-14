@@ -326,13 +326,13 @@ if ($p === 'settings') {
     if (!$log) {
         $o .= '<p class="note">まだ記録がありません。</p>';
     } else {
-        $o .= '<div style="overflow-x:auto"><table><tr><th>時刻</th><th>入口</th><th>要求</th><th>X-Api-Token</th><th>Authorization</th><th>認証</th><th>状態</th><th>失敗回数</th><th>応答(先頭)</th><th>User-Agent / IP</th></tr>';
+        $o .= '<div style="overflow-x:auto"><table><tr><th>時刻</th><th>入口</th><th>要求</th><th>X-Api-Token</th><th>Authorization</th><th>認証</th><th>状態</th><th>失敗回数</th><th>応答(先頭)</th><th>User-Agent / IP / Origin</th></tr>';
         foreach ($log as $e) {
             $o .= '<tr><td>' . h($e['t'] ?? '') . '</td><td>' . h(($e['ep'] ?? '') . ' ' . ($e['http'] ?? '')) . '</td><td>' . h($e['req'] ?? '')
                 . '</td><td>' . (!empty($e['x_api_token']) ? 'あり' : 'なし') . '</td><td>' . (!empty($e['authorization']) ? 'あり' : 'なし')
                 . (!empty($e['query_token']) ? ' / URL' : '') . '</td><td>' . h($e['auth'] ?? '') . '</td><td>' . h((string)($e['status'] ?? ''))
                 . '</td><td>' . h((string)($e['fails'] ?? '')) . '</td><td style="word-break:break-all;max-width:22em">' . h($e['resp'] ?? '')
-                . '</td><td style="word-break:break-all;max-width:16em">' . h($e['ua'] ?? '') . '<br>' . h($e['ip'] ?? '') . '</td></tr>';
+                . '</td><td style="word-break:break-all;max-width:16em">' . h($e['ua'] ?? '') . '<br>' . h($e['ip'] ?? '') . (!empty($e['origin']) ? '<br>Origin: ' . h($e['origin']) : '') . '</td></tr>';
         }
         $o .= '</table></div><form method="post" style="margin-top:.6em">' . st_csrf_field() . '<input type="hidden" name="do" value="log_clear"><button type="submit">ログを消す</button></form>';
     }
