@@ -63,7 +63,7 @@ AIが直接読めない外部サービスのデータを、このサーバーを
 
 claude.ai の「カスタムコネクタ」から使えます。入口は `https://…/station-xxxxxxxx/mcp/`(POST のみ・ステートレス。SSE や常駐プロセスは使いません)。
 
-- 接続の確認に使う `initialize` / `ping` / `tools/list` などは、トークンなしで通ります(ツール名と引数の形が分かるだけで、データは返さず、認証失敗の回数にも数えません)。`tools/call` は認証が必要です。
+- 認証が必要なのは `tools/call` だけです。`initialize` / `ping` / `tools/list` / 通知 / 未対応のメソッドは、トークンなしで答えます(ツール名と引数の形が分かるだけで、データは返さず、認証失敗の回数にも数えません)。コネクタが「接続済み」でも、トークンが正しいとは限りません。`yt_quota` を呼んで確かめてください。
 - コネクタ追加の画面で、サインイン方法を「APIキー」にして、トークンを貼ります(トークンはチャットに貼らない)。送り方は、**カスタムヘッダー `X-Api-Key`**(または `X-Auth-Token`)がおすすめです。`Authorization: Bearer` は標準ですが、サーバーによっては届きません(ロリポップで確認)。`X-Api-Token` は、claude.ai 側で承認が要る場合があります。URL の `?token=` は、MCP では受けません。
 - ツール名は `<ツール名>_<操作>`(例: `yt_channel` `yt_videos` `yt_video` `yt_comments` `yt_quota`)。引数、自前の1日の上限、認証失敗のブロックは、API と同じ仕組みです。
 - 失敗は、結果の `isError` が true になり、本文に `{ok:false, error:{code,message}}` が入ります。

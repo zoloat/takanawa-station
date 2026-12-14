@@ -3,8 +3,8 @@
 // Streamable HTTP・ステートレス: POST の JSON-RPC 2.0 に JSON で1回答える(SSE・常駐なし)。GET は 405。
 // 認証・上限・入力検査は API と同じ部品(core/call.php)を使う。
 // 認証: コネクタの「APIキー」の送り方で設定する。ヘッダーは X-Api-Token / X-Api-Key / X-Auth-Token / Authorization: Bearer のいずれか。URL の ?token= は受けない。
-// 接続の確認に使う initialize / notifications/initialized / ping / tools/list は、トークンなしで通す(ツール名と引数の形が分かるだけで、データは返さない)。
-// それ以外(tools/call など)は認証必須。認証なしで通した呼び出しは、失敗回数に数えない。
+// 認証が必要なのは tools/call だけ。initialize / ping / tools/list / 通知 / 未対応のメソッド(claude.ai が最初に送る server/discover など)は、
+// トークンなしで答える(ツール名と引数の形が分かるだけで、データは返さない)。認証なしで通した呼び出しは、失敗回数に数えない。
 
 require dirname(__DIR__) . '/core/core.php';
 require dirname(__DIR__) . '/core/call.php';
@@ -32,17 +32,18 @@ function mcp_cors(): bool
     header('Vary: Origin');
     return true;
 }
-const MCP_PUBLIC_METHODS = ['initialize', 'notifications/initialized', 'ping', 'tools/list'];
+/** 認証が必要なメソッド。これ以外(initialize・ping・tools/list・通知・未対応のメソッドなど)は、認証なしで答える */
+const MCP_AUTH_METHODS = ['tools/call'];
 
-/** メッセージ(またはバッチ)の全部が、認証なしで通してよいメソッドか */
-function mcp_all_public(array $msgs): bool
+/** メッセージ(またはバッチ)に、認証が必要なメソッドが含まれるか */
+function mcp_needs_auth(array $msgs): bool
 {
     foreach ($msgs as $m) {
-        if (!is_array($m) || !isset($m['method']) || !is_string($m['method']) || !in_array($m['method'], MCP_PUBLIC_METHODS, true)) {
-            return false;
+        if (is_array($m) && isset($m['method']) && is_string($m['method']) && in_array($m['method'], MCP_AUTH_METHODS, true)) {
+            return true;
         }
     }
-    return true;
+    return false;
 }
 
 function mcp_send($body, int $http = 200): void
@@ -201,6 +202,9 @@ function mcp_tool_call(string $name, array $args): array
 /** 1件のメッセージを処理する。返事が要らない(通知)ときは null */
 function mcp_handle($msg): ?array
 {
+    if (is_array($msg) && !isset($msg['method']) && (array_key_exists('result', $msg) || array_key_exists('error', $msg)) && isset($msg['id'])) {
+        return null; // クライアントからの応答。受け取るだけ(202)
+    }
     if (!is_array($msg) || ($msg['jsonrpc'] ?? '') !== '2.0' || !isset($msg['method']) || !is_string($msg['method'])
         || (isset($msg['params']) && !is_array($msg['params']))) {
         $id = is_array($msg) && isset($msg['id']) && (is_int($msg['id']) || is_string($msg['id'])) ? $msg['id'] : null;
@@ -276,16 +280,16 @@ try {
     }
 
     $isBatch = array_keys($json) === range(0, count($json) - 1);
-    // 認証が要るのは、公開メソッド以外が1つでも含まれるとき。公開メソッドだけなら、認証を行わず、失敗にも数えない
+    // 認証が要るのは、tools/call が含まれるときだけ。それ以外は、認証を行わず、失敗にも数えない
     st_comm_set('req', mcp_describe($isBatch ? $json : [$json]));
-    if (!mcp_all_public($isBatch ? $json : [$json])) {
+    if (mcp_needs_auth($isBatch ? $json : [$json])) {
         try {
             st_authenticate(false); // ?token= は受けない
         } catch (StException $e) {
             mcp_send(mcp_rpc_error(null, -32001, $e->getMessage(), ['code' => $e->errCode]), $e->http);
         }
     } else {
-        st_comm_set('auth', '不要(公開メソッド)');
+        st_comm_set('auth', '不要');
     }
     $replies = [];
     foreach ($isBatch ? $json : [$json] as $m) {
