@@ -64,7 +64,10 @@ AIが直接読めない外部サービスのデータを、このサーバーを
 claude.ai の「カスタムコネクタ」から使えます。入口は `https://…/station-xxxxxxxx/mcp/`(POST のみ・ステートレス。SSE や常駐プロセスは使いません)。
 
 - 認証が必要なのは `tools/call` だけです。`initialize` / `ping` / `tools/list` / 通知 / 未対応のメソッドは、トークンなしで答えます(ツール名と引数の形が分かるだけで、データは返さず、認証失敗の回数にも数えません)。コネクタが「接続済み」でも、トークンが正しいとは限りません。`yt_quota` を呼んで確かめてください。
-- コネクタ追加の画面で、サインイン方法を「APIキー」にして、トークンを貼ります(トークンはチャットに貼らない)。送り方は、**カスタムヘッダー `X-Api-Key`**(または `X-Auth-Token`)がおすすめです。`Authorization: Bearer` は標準ですが、サーバーによっては届きません(ロリポップで確認)。`X-Api-Token` は、claude.ai 側で承認が要る場合があります。URL の `?token=` は、MCP では受けません。
+- **登録の設定(ロリポップで動作確認済み)**: コネクタ追加の画面で、サーバーURL に MCP の入口(末尾の `/` はあってもなくても可)、サインイン方法は「APIキー」、送り方は「カスタムヘッダー」の **`x-api-token`**、値は、この station で**新しく発行したトークン**にします(トークンはチャットに貼らない)。
+- `Authorization: Bearer` は、レンタルサーバーによっては PHP に届かず、`tools/call` が 401 になります(ロリポップで確認)。そのときは、`x-api-token` を使います。`X-Api-Key` と `X-Auth-Token` も受け付けます(claude.ai 側で、カスタムヘッダー名が承認制の場合の予備)。URL の `?token=` は、MCP では受けません。
+- 保存した認証情報は、claude.ai で再表示できません。変えるときは、コネクタを削除して、追加し直します。
+- 詳しい実装と注意点: [notes/mcp-on-lolipop.md](notes/mcp-on-lolipop.md)
 - ツール名は `<ツール名>_<操作>`(例: `yt_channel` `yt_videos` `yt_video` `yt_comments` `yt_quota`)。引数、自前の1日の上限、認証失敗のブロックは、API と同じ仕組みです。
 - 失敗は、結果の `isError` が true になり、本文に `{ok:false, error:{code,message}}` が入ります。
 
