@@ -95,25 +95,34 @@ function st_header(string $name): string
     return '';
 }
 
-function st_request_token(): string
+/** トークンを運ぶヘッダー名(上から順に探す)。X-Api-Key / X-Auth-Token は、claude.ai のコネクタで承認なしに使える名前 */
+const ST_TOKEN_HEADERS = ['X-Api-Token', 'X-Api-Key', 'X-Auth-Token'];
+
+/** @param bool $allowQuery URL の ?token= も受けるか(MCP は受けない: URL にトークンが残るため) */
+function st_request_token(bool $allowQuery = true): string
 {
-    // X-Api-Token は、どのサーバーでも届く(推奨)。Authorization は、サーバーによっては PHP に渡されない
-    $t = st_header('X-Api-Token');
-    if ($t !== '') {
-        return $t;
+    // 専用ヘッダーは、どのサーバーでも届く(推奨)。Authorization は、サーバーによっては PHP に届かない
+    foreach (ST_TOKEN_HEADERS as $h) {
+        $t = st_header($h);
+        if ($t !== '') {
+            return $t;
+        }
     }
     $auth = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? st_header('Authorization');
     if (preg_match('/^Bearer\s+(\S+)$/i', $auth, $m)) {
         return $m[1];
     }
-    return isset($_GET['token']) && !is_array($_GET['token']) ? trim((string)$_GET['token']) : '';
+    if (preg_match('/^tk_[0-9a-f]{48}$/', $auth)) { // 「Authorization(プレフィックスなし)」の送り方
+        return $auth;
+    }
+    return $allowQuery && isset($_GET['token']) && !is_array($_GET['token']) ? trim((string)$_GET['token']) : '';
 }
 
 /**
  * HTTPS の確認と、トークン認証(失敗が続けば一時ブロック)。成功したらトークン名を返す。
  * @throws StException 403 https_required / 429 too_many_failures / 401 unauthorized
  */
-function st_authenticate(): string
+function st_authenticate(bool $allowQuery = true): string
 {
     $cfg = st_config();
     if (!st_is_https() && empty($cfg['allow_http'])) {
@@ -135,7 +144,7 @@ function st_authenticate(): string
         st_comm_set('auth', 'NG: too_many_failures');
         throw new StException('認証の失敗が続いたため、しばらくアクセスを受け付けません。', 429, 'too_many_failures');
     }
-    $given = st_request_token();
+    $given = st_request_token($allowQuery);
     $givenHash = hash('sha256', $given);
     $tokenName = null;
     if ($given !== '') {
@@ -151,7 +160,7 @@ function st_authenticate(): string
             $d[$ipKey] = ['n' => $n + 1, 't' => $now];
         });
         st_comm_set('auth', 'NG: unauthorized');
-        throw new StException('トークンが無効です。X-Api-Token: <token> または Authorization: Bearer <token> を付けてください(Authorization が届かないサーバーでは、X-Api-Token を使います)。', 401, 'unauthorized');
+        throw new StException('トークンが無効です。X-Api-Token(または X-Api-Key / X-Auth-Token)に、あるいは Authorization: Bearer に、トークンを付けてください(Authorization が届かないサーバーでは、専用ヘッダーを使います)。', 401, 'unauthorized');
     }
     st_locked_json('ratelimit.json', function (array &$d) use ($ipKey) {
         unset($d[$ipKey]);

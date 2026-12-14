@@ -2,7 +2,7 @@
 // MCP(Model Context Protocol)の入口。claude.ai の「カスタムコネクタ」から使う。
 // Streamable HTTP・ステートレス: POST の JSON-RPC 2.0 に JSON で1回答える(SSE・常駐なし)。GET は 405。
 // 認証・上限・入力検査は API と同じ部品(core/call.php)を使う。
-// 認証: X-Api-Token ヘッダー(推奨)または Authorization: Bearer <token>。コネクタの「リクエストヘッダー」に設定する。
+// 認証: コネクタの「APIキー」の送り方で設定する。ヘッダーは X-Api-Token / X-Api-Key / X-Auth-Token / Authorization: Bearer のいずれか。URL の ?token= は受けない。
 // 接続の確認に使う initialize / notifications/initialized / ping / tools/list は、トークンなしで通す(ツール名と引数の形が分かるだけで、データは返さない)。
 // それ以外(tools/call など)は認証必須。認証なしで通した呼び出しは、失敗回数に数えない。
 
@@ -280,7 +280,7 @@ try {
     st_comm_set('req', mcp_describe($isBatch ? $json : [$json]));
     if (!mcp_all_public($isBatch ? $json : [$json])) {
         try {
-            st_authenticate();
+            st_authenticate(false); // ?token= は受けない
         } catch (StException $e) {
             mcp_send(mcp_rpc_error(null, -32001, $e->getMessage(), ['code' => $e->errCode]), $e->http);
         }
