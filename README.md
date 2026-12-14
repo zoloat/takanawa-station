@@ -55,7 +55,7 @@ AIが直接読めない外部サービスのデータを、このサーバーを
 | `?tool=<名前>&action=quota` | そのツールの残りの上限(消費0) |
 | `?tool=<名前>&action=<操作>&...` | 各ツールの操作。引数は MANUAL.md を参照 |
 
-- 認証: `Authorization: Bearer <token>`(予備: `X-Api-Token` / `?token=`)。HTTPS 必須。全ツール共通のトークン。
+- 認証: `X-Api-Token: <token>`(**推奨。どのサーバーでも届く**)。標準の `Authorization: Bearer <token>` も使えるが、一部のレンタルサーバー(例: ロリポップで確認)では、サーバー側で捨てられて届かない。最終手段として `?token=`。HTTPS 必須。全ツール共通のトークン。
 - 返事: `{ok, tool, action, data, fetchedAt, quota:{used,limit,resetAt,unit}}`。失敗は `{ok:false, tool, action, error:{code,message}}`。
 - 未設定のツール: 503 `not_configured` / 入れていないツール: 404 `tool_not_enabled`。
 

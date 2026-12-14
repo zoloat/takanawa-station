@@ -19,9 +19,15 @@
 - YT を1つ目のツールとして載せ替え(05 の機能は維持: 人間用レポート・サムネイル・API)。
 - 動作確認(モックのYouTube APIで): インストール・更新(設定とレポートを引き継ぎ)・フォルダ名の選択・各ページ・設定ウィザードのスキップ・トークンの発行/取り消し・ツールの有効/無効・未設定時のエラー・Basic認証の変更・文書の生成・API の各 action とエラー。`.htpasswd` は `openssl passwd -apr1` と一致。
 
+## 実サーバーでの確認(2026-12-14・ロリポップ)
+
+- 設置・管理画面・設定・APIの呼び出しまで動いた(`action=tools` / `quota`)。
+- **`Authorization` ヘッダーが PHP に届かなかった**(401)。`X-Api-Token` では通った。→ 対応: X-Api-Token を推奨に変更(マニュアル・スキル・openapi・ヘルプ・README)、API は getallheaders でも探す、`api/.htaccess` に `SetEnvIf Authorization` を追加(ロリポップで効くかは未確認。効かなくても X-Api-Token で動く)。
+- 次の確認: 本物のYouTubeの取得、`.htaccess` の追加分が効くか。
+
 ## 未実装・保留
 
-- 実サーバーでの確認(Basic認証の `.htaccess` が効くか、実際のYouTube APIでの取得、`Authorization` ヘッダーが届くか)。
+- 実サーバーでの確認の残り(Basic認証が効くか、実際のYouTube APIでの取得)。
 - 設置時の合言葉(任意)。設置直後は、URLを知っていれば誰でも設定を始められる(ファイル名の変更を案内)。
 - 認証失敗の回数制限が、Basic認証には無い(強いパスワードで補う)。
 - 単体用インストーラー(1ツールだけを展開する版)。

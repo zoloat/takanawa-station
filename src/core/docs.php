@@ -54,11 +54,11 @@ function st_doc_manual(string $base): string
         . '- エンドポイント: `' . $api . "`\n- メソッド: GET のみ\n- 返却: JSON(UTF-8)\n- 共通の引数: `tool`(ツール名)と `action`(操作)\n\n"
         . "## 認証\n\n"
         . "トークンを付けて呼ぶ。トークンは利用者から渡される(このマニュアルには書かない)。全ツール共通。\n"
-        . "クラウド環境でトークンを「ネットワークシークレット」に登録してある場合は、プロキシが自動で `Authorization` ヘッダーを付けるため、呼び出し側でヘッダーを付けなくてよい。\n\n"
+        . "クラウド環境でトークンを「ネットワークシークレット」に登録してある場合は、プロキシが自動でヘッダーを付けるため、呼び出し側でヘッダーを付けなくてよい。\n\n"
         . "| 方法 | 書き方 | 備考 |\n|---|---|---|\n"
-        . "| ヘッダー(推奨) | `Authorization: Bearer <token>` | ログに残らない |\n"
-        . "| 予備 | `X-Api-Token: <token>` | |\n"
-        . "| 予備 | URL に `&token=<token>` | ヘッダーを付けられないツール用。URL がログに残るため最終手段 |\n\n"
+        . "| ヘッダー(推奨) | `X-Api-Token: <token>` | **どのサーバーでも届く。** ネットワークシークレットのヘッダー名も、これにするとよい(プレフィックスなし) |\n"
+        . "| 標準 | `Authorization: Bearer <token>` | 一部のレンタルサーバーでは、サーバー側で捨てられて、PHP に届かない(その場合は 401 になる) |\n"
+        . "| 最終手段 | URL に `&token=<token>` | ヘッダーを付けられないツール用。URL がログに残る |\n\n"
         . "- HTTPS 必須。HTTP は拒否される。\n"
         . "- トークンを間違え続けると、一定時間(15分)アクセスできなくなる。**推測や総当たりはしない。** 401 が返ったら止めて、利用者に確認する。\n"
         . "- トークンを会話の出力やレポートに書き出さない。\n\n"
@@ -130,18 +130,18 @@ function st_doc_skill(string $base): string
         . "- 詳細な仕様: 利用者から渡される `MANUAL.md`\n"
         . "- 認証トークン: ネットワークシークレット(プロキシが自動付与)、または環境変数 `TAKANAWA_TOKEN`\n\n"
         . "## 認証(環境によって2通り)\n\n"
-        . "- **クラウド環境(claude.ai のクラウドセッション等):** トークンを環境の「ネットワークシークレット」に登録してある場合、このAPIのホストへのリクエストにプロキシが `Authorization` ヘッダーを自動で付ける。この場合は**ヘッダーを付けずに呼ぶ**。環境変数 `TAKANAWA_TOKEN` が空でも、止まらない。\n"
+        . "- **クラウド環境(claude.ai のクラウドセッション等):** トークンを環境の「ネットワークシークレット」に登録してある場合、このAPIのホストへのリクエストにプロキシがヘッダーを自動で付ける。この場合は**ヘッダーを付けずに呼ぶ**。環境変数 `TAKANAWA_TOKEN` が空でも、止まらない。登録するヘッダー名は **`X-Api-Token`(プレフィックスなし)** がおすすめ(`Authorization` は、サーバーによっては届かない)。\n"
         . "- **ローカルの Claude Code など:** プロキシが付けない環境では、環境変数 `TAKANAWA_TOKEN` にトークンを設定しておき、ヘッダーを付けて呼ぶ。\n\n"
         . "どちらか分からないときの確かめ方:\n\n"
         . "1. まずヘッダー無しで `action=tools` を呼ぶ(消費0)。`\"ok\":true` なら、そのまま進める。\n"
         . "2. `401`(`unauthorized`)が返ったら、`TAKANAWA_TOKEN` が設定されている場合に限り、ヘッダーを付けて**1回だけ**やり直す(`[ -n \"\$TAKANAWA_TOKEN\" ]` で有無だけ確認し、値は表示しない)。\n"
-        . "3. それでも 401、または `TAKANAWA_TOKEN` が無い場合は、**止める**。利用者に「ネットワークシークレットへの登録、または `TAKANAWA_TOKEN` の設定が必要」と伝える。認証失敗を重ねると15分ブロックされるので、繰り返さない。\n\n"
+        . "3. それでも 401、または `TAKANAWA_TOKEN` が無い場合は、**止める**。利用者に「ネットワークシークレットへの登録(ヘッダー名 `X-Api-Token`)、または `TAKANAWA_TOKEN` の設定が必要」と伝える。ネットワークシークレットを `Authorization` で登録していて 401 が続く場合は、サーバーがそのヘッダーを渡していない可能性があるので、`X-Api-Token` に変えるよう伝える。認証失敗を重ねると15分ブロックされるので、繰り返さない。\n\n"
         . "トークンは、出力・ログ・レポートに書かない。トークンをチャット欄に貼らせない。\n\n"
         . "## 呼び方\n\n```\n"
         . "# プロキシがトークンを付ける環境(ヘッダー無し)\n"
         . 'curl -sS -G "' . $api . "\" \\\n  --data-urlencode \"tool=<ツール名>\" \\\n  --data-urlencode \"action=<操作>\" \\\n  --data-urlencode \"q=<対象>\"\n\n"
-        . "# 環境変数 TAKANAWA_TOKEN を使う環境(ヘッダー付き)\n"
-        . 'curl -sS -G "' . $api . "\" \\\n  -H \"Authorization: Bearer \$TAKANAWA_TOKEN\" \\\n  --data-urlencode \"tool=<ツール名>\" \\\n  --data-urlencode \"action=<操作>\" \\\n  --data-urlencode \"q=<対象>\"\n```\n\n"
+        . "# 環境変数 TAKANAWA_TOKEN を使う環境(ヘッダー付き。X-Api-Token はどのサーバーでも届く)\n"
+        . 'curl -sS -G "' . $api . "\" \\\n  -H \"X-Api-Token: \$TAKANAWA_TOKEN\" \\\n  --data-urlencode \"tool=<ツール名>\" \\\n  --data-urlencode \"action=<操作>\" \\\n  --data-urlencode \"q=<対象>\"\n```\n\n"
         . "## 入っているツール\n\n";
     foreach ($tools as $m) {
         $o .= st_doc_tool_section($m, '###');
@@ -210,9 +210,12 @@ function st_doc_openapi(string $base): string
                 '200' => ['description' => '成功。{ok:true, tool, action, data, fetchedAt, quota}', 'content' => ['application/json' => ['schema' => ['type' => 'object']]]],
                 'default' => ['description' => '失敗。{ok:false, error:{code,message}}', 'content' => ['application/json' => ['schema' => ['type' => 'object']]]],
             ],
-            'security' => [['bearerAuth' => []]],
+            'security' => [['apiKeyAuth' => []], ['bearerAuth' => []]],
         ]]],
-        'components' => ['securitySchemes' => ['bearerAuth' => ['type' => 'http', 'scheme' => 'bearer']]],
+        'components' => ['securitySchemes' => [
+            'apiKeyAuth' => ['type' => 'apiKey', 'in' => 'header', 'name' => 'X-Api-Token', 'description' => 'どのサーバーでも届く(推奨)。'],
+            'bearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'description' => '一部のサーバーでは、サーバー側で捨てられて届かない。'],
+        ]],
     ];
     return json_encode($doc, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) . "\n";
 }

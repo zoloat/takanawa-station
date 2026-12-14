@@ -186,6 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             . "<IfModule mod_authz_core.c>\n  Require all granted\n</IfModule>\n"
             . "<IfModule !mod_authz_core.c>\n  Satisfy any\n  Allow from all\n</IfModule>\n"
             . "Options -Indexes\n"
+            . "<IfModule mod_setenvif.c>\n  SetEnvIf Authorization \"(.+)\" HTTP_AUTHORIZATION=\$1\n</IfModule>\n"
             . "<IfModule mod_rewrite.c>\n  RewriteEngine On\n  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]\n</IfModule>\n";
         if (@file_put_contents($target . '/api/.htaccess', $apiHt) === false) {
             $failed[] = 'api/.htaccess';

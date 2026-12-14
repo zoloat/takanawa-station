@@ -1,7 +1,7 @@
 <?php
 // AI向け JSON API(全ツール共通の入口)。Basic認証の対象外で、代わりにトークン認証を行う。
 // GET ?tool=<ツール名>&action=<操作>&<引数>...   /   GET ?action=tools
-// 認証: Authorization: Bearer <token>(推奨) / X-Api-Token ヘッダー / ?token=(ヘッダーを付けられないツール用)
+// 認証: X-Api-Token ヘッダー(推奨・どのサーバーでも届く) / Authorization: Bearer <token>(一部のサーバーでは届かない) / ?token=(ヘッダーを付けられないツール用)
 
 require dirname(__DIR__) . '/core/core.php';
 
@@ -42,16 +42,34 @@ function api_error(int $http, string $code, string $message, ?array $quota = nul
     api_out($http, $b);
 }
 
+/** リクエストのヘッダーを、大文字小文字を区別せず取る(サーバーによって $_SERVER に出ないことがあるため、関数でも探す) */
+function api_header(string $name): string
+{
+    $key = 'HTTP_' . strtoupper(str_replace('-', '_', $name));
+    if (!empty($_SERVER[$key])) {
+        return trim((string)$_SERVER[$key]);
+    }
+    $all = function_exists('getallheaders') ? getallheaders() : (function_exists('apache_request_headers') ? apache_request_headers() : []);
+    foreach ((array)$all as $k => $v) {
+        if (strcasecmp((string)$k, $name) === 0) {
+            return trim((string)$v);
+        }
+    }
+    return '';
+}
+
 function api_request_token(): string
 {
-    $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? ($_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+    // X-Api-Token は、どのサーバーでも届く(推奨)。Authorization は、サーバーによっては PHP に渡されない
+    $t = api_header('X-Api-Token');
+    if ($t !== '') {
+        return $t;
+    }
+    $auth = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? api_header('Authorization');
     if (preg_match('/^Bearer\s+(\S+)$/i', $auth, $m)) {
         return $m[1];
     }
-    if (!empty($_SERVER['HTTP_X_API_TOKEN'])) {
-        return trim((string)$_SERVER['HTTP_X_API_TOKEN']);
-    }
-    return isset($_GET['token']) ? trim((string)$_GET['token']) : '';
+    return isset($_GET['token']) && !is_array($_GET['token']) ? trim((string)$_GET['token']) : '';
 }
 
 try {
@@ -98,7 +116,7 @@ try {
             $n = isset($d[$ipKey]['n']) ? (int)$d[$ipKey]['n'] : 0;
             $d[$ipKey] = ['n' => $n + 1, 't' => $now];
         });
-        api_error(401, 'unauthorized', 'トークンが無効です。Authorization: Bearer <token> を付けてください。');
+        api_error(401, 'unauthorized', 'トークンが無効です。X-Api-Token: <token> または Authorization: Bearer <token> を付けてください(Authorization が届かないサーバーでは、X-Api-Token を使います)。');
     }
     st_locked_json('ratelimit.json', function (array &$d) use ($ipKey) {
         unset($d[$ipKey]);
